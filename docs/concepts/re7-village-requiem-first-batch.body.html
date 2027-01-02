@@ -1,0 +1,444 @@
+<div id="root"></div>
+<script type="text/jsx">
+const inventoryItems = [
+  { name: "مسدس G17", type: "سلاح", location: "الحقيبة", quantity: 1, favorite: true, needed: false },
+  { name: "ذخيرة مسدس", type: "ذخيرة", location: "الحقيبة", quantity: 34, favorite: true, needed: true },
+  { name: "عشب أخضر", type: "علاج", location: "صندوق الأدوات", quantity: 3, favorite: false, needed: true },
+  { name: "إسعاف أولي", type: "علاج", location: "الحقيبة", quantity: 2, favorite: true, needed: true },
+  { name: "سائل كيميائي", type: "تصنيع", location: "صندوق الأدوات", quantity: 4, favorite: false, needed: false },
+  { name: "مفتاح العقرب", type: "مفتاح", location: "صندوق الأدوات", quantity: 1, favorite: false, needed: true },
+  { name: "قنبلة حارقة", type: "سلاح", location: "الحقيبة", quantity: 1, favorite: false, needed: false },
+  { name: "وقود", type: "تصنيع", location: "الحقيبة", quantity: 180, favorite: false, needed: false }
+];
+
+const upgradePaths = {
+  m1911: {
+    label: "مسدس M1911",
+    steps: [
+      { level: 1, stat: "الضرر", before: 130, after: 145, cost: 8000 },
+      { level: 2, stat: "الضرر", before: 145, after: 165, cost: 12000 },
+      { level: 3, stat: "السعة", before: 7, after: 9, cost: 6000 },
+      { level: 4, stat: "إعادة التلقيم", before: 2.4, after: 2.0, cost: 7000 }
+    ]
+  },
+  w870: {
+    label: "بندقية W870",
+    steps: [
+      { level: 1, stat: "الضرر", before: 620, after: 720, cost: 15000 },
+      { level: 2, stat: "الضرر", before: 720, after: 840, cost: 21000 },
+      { level: 3, stat: "السعة", before: 4, after: 6, cost: 12000 },
+      { level: 4, stat: "إعادة التلقيم", before: 3.2, after: 2.7, cost: 13500 }
+    ]
+  }
+};
+
+const treasures = [
+  { name: "قلادة ثنائية الفتحة", state: "قابلة للدمج", sellNow: 8000, combined: 19000 },
+  { name: "خاتم العين الزرقاء", state: "مكمل لكنز", sellNow: 3000, combined: 19000 },
+  { name: "تمثال خشبي", state: "غير قابل للدمج", sellNow: 10000, combined: null }
+];
+
+const recipes = {
+  grace: [
+    { name: "علاج مركز", category: "علاج", output: 1, ingredients: { "دم": 30, "عشب": 1 } },
+    { name: "ضمادة سريعة", category: "علاج", output: 1, ingredients: { "دم": 10, "قماش": 2 } },
+    { name: "قنبلة ضوئية", category: "أدوات", output: 1, ingredients: { "دم": 15, "معدن": 1 } }
+  ],
+  leon: [
+    { name: "ذخيرة مسدس", category: "ذخيرة", output: 12, ingredients: { "مسحوق": 2, "معدن": 1 } },
+    { name: "ذخيرة بندقية", category: "ذخيرة", output: 8, ingredients: { "مسحوق": 3, "معدن": 2 } },
+    { name: "إصلاح الفأس", category: "عناية بالسلاح", output: 1, ingredients: { "مسحوق": 1, "خشب": 2 } }
+  ]
+};
+
+const initialResources = {
+  grace: { "دم": 45, "عشب": 1, "قماش": 3, "معدن": 1 },
+  leon: { "مسحوق": 4, "معدن": 3, "خشب": 2 }
+};
+
+function PageSection(props) {
+  return (
+    <Card className="overflow-hidden">
+      <CardContent>
+        <CardBody className="space-y-4 p-5">
+          {props.children}
+        </CardBody>
+      </CardContent>
+    </Card>
+  );
+}
+
+function SectionTitle(props) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <Text size={17} weight="semibold">{props.title}</Text>
+        <Text className="mt-1 block text-secondary" size={13}>{props.description}</Text>
+      </div>
+      {props.badge && <Badge variant={props.badgeVariant || "warning"}>{props.badge}</Badge>}
+    </div>
+  );
+}
+
+function Re7Panel() {
+  const [query, setQuery] = useState("");
+  const [location, setLocation] = useState("all");
+  const filtered = inventoryItems.filter((item) => {
+    const locationOk = location === "all" || (location === "inventory" ? item.location === "الحقيبة" : item.location === "صندوق الأدوات");
+    const textOk = query.trim() === "" || item.name.includes(query.trim()) || item.type.includes(query.trim());
+    return locationOk && textOk;
+  }).sort((a, b) => Number(b.favorite) - Number(a.favorite));
+  const needed = inventoryItems.filter((item) => item.needed);
+
+  return (
+    <div className="space-y-4">
+      <PageSection>
+        <SectionTitle
+          title="بحث الحقيبة وصندوق الأدوات"
+          description="نموذج عرض وقراءة فقط؛ البحث لا ينقل ولا يعدّل الأغراض."
+          badge="بيانات نموذجية"
+        />
+        <div className="grid gap-3 md:grid-cols-[1fr_auto]">
+          <Input value={query} onValueChange={setQuery} placeholder="اكتب اسم الغرض أو نوعه…" />
+          <SegmentedControl value={location} onValueChange={setLocation}>
+            <SegmentedControlItem value="all">الكل</SegmentedControlItem>
+            <SegmentedControlItem value="inventory">الحقيبة</SegmentedControlItem>
+            <SegmentedControlItem value="box">صندوق الأدوات</SegmentedControlItem>
+          </SegmentedControl>
+        </div>
+        <Text className="text-secondary" size={12}>{filtered.length} نتيجة — المثبتة تظهر أولاً</Text>
+        <Table wrapText>
+          <TableHeader>
+            <TableRow>
+              <TableHead>الغرض</TableHead>
+              <TableHead>النوع</TableHead>
+              <TableHead>المكان</TableHead>
+              <TableHead>الكمية</TableHead>
+              <TableHead>الحالة</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {filtered.map((item) => (
+              <TableRow key={item.name}>
+                <TableCell>{item.name}</TableCell>
+                <TableCell>{item.type}</TableCell>
+                <TableCell>{item.location}</TableCell>
+                <TableCell>{item.quantity}</TableCell>
+                <TableCell>{item.favorite ? <Badge variant="blue">مثبت</Badge> : <Badge>عادي</Badge>}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </PageSection>
+
+      <PageSection>
+        <SectionTitle
+          title="قبل مغادرة غرفة الحفظ"
+          description="قائمة تحقق أولية بالأغراض التي قد يحتاجها اللاعب قبل المتابعة."
+          badge="لا يغيّر اللعبة"
+          badgeVariant="success"
+        />
+        <div className="grid gap-2 md:grid-cols-3">
+          {needed.map((item) => (
+            <div key={item.name} className="rounded-lg border border-primary bg-wash p-3">
+              <Text weight="medium">{item.name}</Text>
+              <Text className="mt-1 block text-secondary" size={12}>{item.type} — {item.location} — الكمية {item.quantity}</Text>
+            </div>
+          ))}
+        </div>
+      </PageSection>
+    </div>
+  );
+}
+
+function VillagePanel() {
+  const [weapon, setWeapon] = useState("m1911");
+  const selected = upgradePaths[weapon];
+  const totalCost = selected.steps.reduce((sum, step) => sum + step.cost, 0);
+  const firstCombined = treasures.find((item) => item.combined);
+
+  return (
+    <div className="space-y-4">
+      <PageSection>
+        <SectionTitle
+          title="مخطط ترقيات الدوق"
+          description="مقارنة قبل/بعد وتكلفة تراكمية قبل الشراء. الأرقام هنا نموذجية للواجهة."
+          badge="بيانات نموذجية"
+        />
+        <div className="grid gap-3 md:grid-cols-[240px_1fr]">
+          <SimpleSelect
+            value={weapon}
+            onValueChange={setWeapon}
+            options={Object.keys(upgradePaths).map((key) => ({ value: key, label: upgradePaths[key].label }))}
+          />
+          <div className="rounded-lg border border-primary bg-wash p-3">
+            <Text size={12} className="text-secondary">تكلفة مسار الترقية كاملاً</Text>
+            <Text size={20} weight="semibold">{totalCost.toLocaleString("en-US")} ليرا</Text>
+          </div>
+        </div>
+        <Table wrapText>
+          <TableHeader>
+            <TableRow>
+              <TableHead>المستوى</TableHead>
+              <TableHead>الخاصية</TableHead>
+              <TableHead>قبل</TableHead>
+              <TableHead>بعد</TableHead>
+              <TableHead>التكلفة</TableHead>
+              <TableHead>تراكمي</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {selected.steps.map((step, index) => {
+              const cumulative = selected.steps.slice(0, index + 1).reduce((sum, item) => sum + item.cost, 0);
+              return (
+                <TableRow key={step.level + step.stat}>
+                  <TableCell>{step.level}</TableCell>
+                  <TableCell>{step.stat}</TableCell>
+                  <TableCell>{step.before}</TableCell>
+                  <TableCell><Badge variant="success">{step.after}</Badge></TableCell>
+                  <TableCell>{step.cost.toLocaleString("en-US")}</TableCell>
+                  <TableCell>{cumulative.toLocaleString("en-US")}</TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </PageSection>
+
+      <PageSection>
+        <SectionTitle
+          title="البيع والمقايضة"
+          description="معاينة فرق البيع الفوري وقيمة الكنز بعد الدمج؛ لا يوجد زر بيع فعلي."
+          badge="معاينة فقط"
+        />
+        <div className="grid gap-3 md:grid-cols-3">
+          {treasures.map((item) => (
+            <div key={item.name} className="rounded-lg border border-primary bg-wash p-3">
+              <div className="flex items-center justify-between gap-2">
+                <Text weight="medium">{item.name}</Text>
+                {item.combined ? <Badge variant="warning">{item.state}</Badge> : <Badge>{item.state}</Badge>}
+              </div>
+              <Text className="mt-2 block text-secondary" size={12}>بيع الآن: {item.sellNow.toLocaleString("en-US")}</Text>
+              {item.combined && (
+                <Text className="mt-1 block text-green" size={13}>بعد الدمج: {item.combined.toLocaleString("en-US")} — فرق {(item.combined - item.sellNow).toLocaleString("en-US")}</Text>
+              )}
+            </div>
+          ))}
+        </div>
+        {firstCombined && (
+          <BannerCard variant="warning" title="تنبيه قبل البيع" appearance="bar" compact>
+            بيع «{firstCombined.name}» الآن قد يفوّت قيمة أعلى بعد إكمال الدمج.
+          </BannerCard>
+        )}
+      </PageSection>
+    </div>
+  );
+}
+
+function RequiemPanel() {
+  const [character, setCharacter] = useState("grace");
+  const [blood, setBlood] = useState("45");
+  const activeRecipes = recipes[character];
+  const resources = { ...initialResources[character] };
+  if (character === "grace") {
+    resources["دم"] = Math.max(0, parseInt(blood, 10) || 0);
+  }
+
+  const craftability = activeRecipes.map((recipe) => {
+    let possible = Infinity;
+    const missing = [];
+    Object.keys(recipe.ingredients).forEach((name) => {
+      const available = resources[name] || 0;
+      const neededForOne = recipe.ingredients[name];
+      possible = Math.min(possible, Math.floor(available / neededForOne));
+      if (available < neededForOne) {
+        missing.push({ name, amount: neededForOne - available });
+      }
+    });
+    return { recipe, possible: possible === Infinity ? 0 : possible, missing };
+  });
+
+  return (
+    <div className="space-y-4">
+      <PageSection>
+        <SectionTitle
+          title="ملفات غريس وليون"
+          description="تبديل الشخصية يبدّل الإعدادات وحاسبة التصنيع وسجل الموارد."
+          badge="بيانات نموذجية"
+        />
+        <SegmentedControl value={character} onValueChange={setCharacter} size="medium">
+          <SegmentedControlItem value="grace">غريس — الاستكشاف</SegmentedControlItem>
+          <SegmentedControlItem value="leon">ليون — المواجهة</SegmentedControlItem>
+        </SegmentedControl>
+        <div className="grid gap-3 md:grid-cols-3">
+          <div className="rounded-lg border border-primary bg-wash p-3">
+            <Text className="text-secondary" size={12}>الحساسية</Text>
+            <Text size={17} weight="semibold">{character === "grace" ? "38 — ثابتة ومنخفضة" : "54 — استجابة أعلى"}</Text>
+          </div>
+          <div className="rounded-lg border border-primary bg-wash p-3">
+            <Text className="text-secondary" size={12}>المنظور</Text>
+            <Text size={17} weight="semibold">{character === "grace" ? "أول — استكشاف" : "ثالث — مواجهة"}</Text>
+          </div>
+          <div className="rounded-lg border border-primary bg-wash p-3">
+            <Text className="text-secondary" size={12}>اهتزاز الكاميرا</Text>
+            <Text size={17} weight="semibold">{character === "grace" ? "مخفف" : "قياسي"}</Text>
+          </div>
+        </div>
+      </PageSection>
+
+      <PageSection>
+        <SectionTitle
+          title="حاسبة التصنيع"
+          description="تحسب ما يمكن تصنيعه الآن والمواد الناقصة. لا تعدّل رصيد الموارد."
+          badge={character === "grace" ? "ملف غريس" : "ملف ليون"}
+          badgeVariant="blue"
+        />
+        {character === "grace" && (
+          <div className="grid max-w-xs gap-2">
+            <Text size={12} className="text-secondary">رصيد الدم النموذجي</Text>
+            <Input value={blood} onValueChange={setBlood} inputMode="numeric" />
+          </div>
+        )}
+        <Table wrapText>
+          <TableHeader>
+            <TableRow>
+              <TableHead>الوصفة</TableHead>
+              <TableHead>الفئة</TableHead>
+              <TableHead>الناتج</TableHead>
+              <TableHead>يمكن تصنيعها الآن</TableHead>
+              <TableHead>المواد الناقصة</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {craftability.map(({ recipe, possible, missing }) => (
+              <TableRow key={recipe.name}>
+                <TableCell>{recipe.name}</TableCell>
+                <TableCell>{recipe.category}</TableCell>
+                <TableCell>{recipe.output}</TableCell>
+                <TableCell>{possible > 0 ? <Badge variant="success">{possible}</Badge> : <Badge variant="destructive">0</Badge>}</TableCell>
+                <TableCell>
+                  {missing.length === 0 ? "لا شيء" : missing.map((item) => `${item.name}: ${item.amount}`).join(" — ")}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </PageSection>
+    </div>
+  );
+}
+
+function SharedPanel() {
+  const tests = [
+    { feature: "بحث RE7", simulation: "جاهز للتصميم", game: "معلق" },
+    { feature: "مخطط ترقيات Village", simulation: "جاهز للتصميم", game: "معلق" },
+    { feature: "ملفات Requiem", simulation: "جاهز للتصميم", game: "معلق" },
+    { feature: "تعديل الحالة داخل الألعاب", simulation: "خارج النطاق", game: "غير مفعّل" }
+  ];
+  return (
+    <div className="space-y-4">
+      <PageSection>
+        <SectionTitle
+          title="حدود النموذج والاختبار"
+          description="الدفعة الأولى تثبت التجربة والحساب قبل أي تعديل داخل اللعبة."
+          badge="سلامة أولاً"
+          badgeVariant="success"
+        />
+        <Table wrapText>
+          <TableHeader>
+            <TableRow>
+              <TableHead>الميزة</TableHead>
+              <TableHead>محاكاة خارج اللعبة</TableHead>
+              <TableHead>التشغيل داخل اللعبة</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {tests.map((row) => (
+              <TableRow key={row.feature}>
+                <TableCell>{row.feature}</TableCell>
+                <TableCell>{row.simulation}</TableCell>
+                <TableCell><Badge variant={row.game === "غير مفعّل" ? "destructive" : "warning"}>{row.game}</Badge></TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </PageSection>
+      <PageSection>
+        <SectionTitle
+          title="الإضافات المشتركة اللاحقة"
+          description="تصمم البيانات والواجهة لتقبل هذه الميزات بعد الدفعة الأولى."
+        />
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className="rounded-lg border border-primary bg-wash p-3">
+            <Text weight="medium">التصوير</Text>
+            <Text className="mt-1 block text-secondary" size={13}>كاميرا حرة حيث تدعمها اللعبة، إخفاء الواجهة، وحفظ زوايا التصوير.</Text>
+          </div>
+          <div className="rounded-lg border border-primary bg-wash p-3">
+            <Text weight="medium">التحديات</Text>
+            <Text className="mt-1 block text-secondary" size={13}>مؤقت لكل منطقة، مقارنة بأفضل محاولة، وإحصاءات للطلقات والعلاج والوفيات.</Text>
+          </div>
+          <div className="rounded-lg border border-primary bg-wash p-3">
+            <Text weight="medium">إمكانية الوصول</Text>
+            <Text className="mt-1 block text-secondary" size={13}>تكبير النص، تباين أعلى، تخفيف الاهتزاز، وتبديل الضغط المستمر إلى ضغطة واحدة.</Text>
+          </div>
+          <div className="rounded-lg border border-primary bg-wash p-3">
+            <Text weight="medium">الحفظ والتوافق</Text>
+            <Text className="mt-1 block text-secondary" size={13}>نسخة احتياطية قبل تعديل المخزون أو المكافآت، وعلامة توضح متى يسري كل خيار.</Text>
+          </div>
+        </div>
+      </PageSection>
+    </div>
+  );
+}
+
+function Report() {
+  const [tab, setTab] = useState("re7");
+  return (
+    <PageLayout
+      title="واجهات الدفعة الأولى لـ RE7 وVillage وRequiem"
+      subtitle="نموذج مفاهيمي تفاعلي يعرض شكل الواجهة والحسابات قبل بناء أي اتصال باللعبة."
+      themeToggle
+    >
+      <div dir="rtl" className="space-y-5 text-right">
+        <BannerCard variant="warning" title="نموذج مفاهيمي — لا يقرأ أو يعدّل أي لعبة" appearance="bar">
+          كل أسماء الأغراض والأسعار والوصفات هنا أمثلة لتصميم الواجهة. الاختبار داخل الألعاب ما زال معلقاً ولا ينتقل إلى التنفيذ إلا بعد مطابقة نسخ الحاسب.
+        </BannerCard>
+
+        <StatsRow columns={3}>
+          <StatCard label="الألعاب المشمولة">
+            <StatCardValue>3</StatCardValue>
+            <StatCardCaption>RE7 وVillage وRequiem</StatCardCaption>
+          </StatCard>
+          <StatCard label="ميزات الدفعة الأولى">
+            <StatCardValue>3</StatCardValue>
+            <StatCardCaption>بحث، ترقيات ومقايضة، ملفات وتصنيع</StatCardCaption>
+          </StatCard>
+          <StatCard label="تعديل اللعبة الفعلي">
+            <StatCardValue>0</StatCardValue>
+            <StatCardCaption>معطل حتى اجتياز اختبارات اللعبة</StatCardCaption>
+          </StatCard>
+        </StatsRow>
+
+        <TabsRoot value={tab} onValueChange={setTab}>
+          <TabsList>
+            <Tab value="re7">Resident Evil 7</Tab>
+            <Tab value="village">Village</Tab>
+            <Tab value="requiem">Requiem</Tab>
+            <Tab value="shared">حدود الاختبار</Tab>
+          </TabsList>
+          <TabsPanel value="re7"><Re7Panel /></TabsPanel>
+          <TabsPanel value="village"><VillagePanel /></TabsPanel>
+          <TabsPanel value="requiem"><RequiemPanel /></TabsPanel>
+          <TabsPanel value="shared"><SharedPanel /></TabsPanel>
+        </TabsRoot>
+
+        <Footnote>
+          المصادر الأولية هي الروابط التي زودنا بها مقدم الطلب في خطة RE7 وVillage وRequiem. أرقام الأغراض والوصفات والأسعار داخل هذا النموذج افتراضية وتحتاج استخراجاً من اللعبة قبل التنفيذ.
+        </Footnote>
+      </div>
+    </PageLayout>
+  );
+}
+
+render(<Report />);
+</script>
